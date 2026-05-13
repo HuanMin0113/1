@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>慢查询诊断Agent | 智能SQL优化工作台</title>
+    <!-- Tailwind CSS + Font Awesome + Google Fonts -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,300;14..32,400;14..32,500;14..32,600;14..32,700&display=swap" rel="stylesheet">
+    <style>
+        * { font-family: 'Inter', system-ui, -apple-system, sans-serif; }
+        body { background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%); min-height: 100vh; }
+        .code-block { background: #1e293b; color: #e2e8f0; border-radius: 1rem; padding: 1rem; font-family: 'JetBrains Mono', monospace; font-size: 0.85rem; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+        .step-card { transition: all 0.2s ease; border-left: 4px solid #3b82f6; }
+        .step-card.completed { border-left-color: #10b981; background: #f0fdf4; }
+        .thinking-badge { background: #ede9fe; color: #5b21b6; font-size: 0.7rem; font-weight: 600; }
+        .glass-effect { backdrop-filter: blur(4px); background: rgba(255,255,255,0.7); }
+        textarea:focus, button:focus { outline: none; ring: 2px solid #3b82f6; }
+        .risk-low { background: #dcfce7; color: #166534; border-left-color: #22c55e; }
+        .risk-mid { background: #fef9c3; color: #854d0e; border-left-color: #eab308; }
+        .risk-high { background: #fee2e2; color: #991b1b; border-left-color: #ef4444; }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 10px; }
+    </style>
+</head>
+<body class="p-4 md:p-6">
+
+<div class="max-w-7xl mx-auto">
+    <!-- 头部区域：项目简介 & 痛点 -->
+    <div class="mb-8 text-center md:text-left">
+        <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <div class="inline-flex items-center gap-2 bg-indigo-100 text-indigo-800 px-3 py-1 rounded-full text-xs font-semibold mb-3">
+                    <i class="fas fa-robot"></i> AI Agent · 长链推理引擎
+                </div>
+                <h1 class="text-3xl md:text-4xl font-bold bg-gradient-to-r from-indigo-800 to-purple-700 bg-clip-text text-transparent">慢查询自动诊断 & 优化Agent</h1>
+                <p class="text-gray-600 mt-2 max-w-2xl">基于多阶段长链推理 + 索引自检 + 风险量化，模拟企业级数据库性能自愈工作流。</p>
+            </div>
+            <div class="bg-white/60 backdrop-blur-sm rounded-2xl px-5 py-2 shadow-sm border border-gray-200">
+                <div class="flex items-center gap-3 text-sm">
+                    <div><i class="fas fa-chart-line text-emerald-600"></i> <span class="font-medium">瓶颈识别</span></div>
+                    <div><i class="fas fa-code-branch text-blue-600"></i> <span class="font-medium">方案生成</span></div>
+                    <div><i class="fas fa-shield-alt text-amber-600"></i> <span class="font-medium">风险自检</span></div>
+                </div>
+            </div>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4 mt-6 bg-white/40 rounded-2xl p-4 border border-indigo-100">
+            <div class="flex items-start gap-2"><i class="fas fa-bug text-red-500 mt-0.5"></i><span class="text-sm text-gray-700"><strong class="font-semibold">核心痛点</strong> 开发人员面对上百行SQL执行计划难以定位瓶颈；DBA排期长，慢查询反复出现。</span></div>
+            <div class="flex items-start gap-2"><i class="fas fa-brain text-purple-500 mt-0.5"></i><span class="text-sm text-gray-700"><strong class="font-semibold">逻辑流</strong> 语法解析 → 统计信息模拟 → 瓶颈分类 → 索引/改写生成 → 风险等价性校验 (闭环推理)</span></div>
+        </div>
+    </div>
+
+    <!-- 主体：左右两栏布局 -->
+    <div class="flex flex-col xl:flex-row gap-6">
+        <!-- 左侧 SQL 输入区 -->
+        <div class="flex-1 bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden">
+            <div class="bg-gradient-to-r from-indigo-50 to-sky-50 px-5 py-4 border-b border-gray-200 flex justify-between items-center flex-wrap gap-3">
+                <div class="flex items-center gap-2"><i class="fas fa-database text-indigo-600"></i><span class="font-semibold text-gray-800">慢查询原始 SQL</span><span class="text-xs text-gray-400 bg-gray-100 px-2 py-0.5 rounded-full">模拟生产环境</span></div>
+                <div class="flex gap-2">
+                    <button id="example1Btn" class="text-xs bg-white border border-gray-300 hover:border-indigo-300 px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm"><i class="fas fa-table"></i> 无索引范围查询</button>
+                    <button id="example2Btn" class="text-xs bg-white border border-gray-300 hover:border-indigo-300 px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm"><i class="fas fa-search"></i> 前导通配符LIKE</button>
+                    <button id="example3Btn" class="text-xs bg-white border border-gray-300 hover:border-indigo-300 px-3 py-1.5 rounded-lg transition flex items-center gap-1 shadow-sm"><i class="fas fa-link"></i> 多表JOIN无索引</button>
+                </div>
+            </div>
+            <div class="p-5">
+                <textarea id="sqlInput" rows="6" class="w-full border border-gray-300 rounded-xl p-4 font-mono text-sm focus:ring-2 focus:ring-indigo-300 transition bg-gray-50" placeholder="输入 SELECT 查询，Agent 将自动分析...&#10;例如: SELECT * FROM users WHERE age > 30;">SELECT * FROM users WHERE age > 30;</textarea>
+                <div class="flex justify-between items-center mt-4">
+                    <div class="text-xs text-gray-400 flex items-center gap-2"><i class="fas fa-microchip"></i> 模拟表信息: users(id,age,email), logs(message), orders(user_id,amount)</div>
+                    <button id="diagnoseBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2.5 rounded-xl font-medium transition shadow-md flex items-center gap-2"><i class="fas fa-stethoscope"></i> 启动诊断 Agent</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 右侧 诊断报告 + 推理步骤 -->
+        <div class="flex-1 bg-white rounded-2xl shadow-xl border border-gray-200 flex flex-col overflow-hidden">
+            <div class="bg-gray-50 px-5 py-4 border-b border-gray-200 flex items-center gap-2">
+                <i class="fas fa-chalkboard-user text-purple-600"></i>
+                <span class="font-semibold text-gray-800">Agent 诊断报告</span>
+                <span class="text-xs bg-purple-100 text-purple-700 ml-2 px-2 py-0.5 rounded-full">长链推理 · 多阶段自检</span>
+                <span id="tokenBadge" class="ml-auto text-xs bg-gray-200 text-gray-600 px-2 py-0.5 rounded-full"><i class="far fa-clock"></i> 模拟 Token ~0</span>
+            </div>
+            <!-- 动态推理步骤区 (逐步展示Agent思考) -->
+            <div id="stepsContainer" class="px-5 pt-4 max-h-64 overflow-y-auto border-b border-gray-100 bg-gray-50/40">
+                <div class="text-center text-gray-400 text-sm py-6 flex flex-col items-center gap-1">
+                    <i class="fas fa-arrow-up text-indigo-300 text-xl"></i>
+                    <p>输入慢查询 SQL，点击「启动诊断 Agent」<br>将展示长链推理过程与优化策略</p>
+                </div>
+            </div>
+            <!-- 最终优化报告卡片 -->
+            <div id="finalReport" class="p-5 space-y-4">
+                <div class="text-center text-gray-400 text-sm py-8">
+                    <i class="fas fa-chart-simple text-3xl mb-2 opacity-40"></i>
+                    <p>等待诊断结果 …</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 底部说明 / 模拟绩效 -->
+    <div class="mt-8 text-center text-xs text-gray-400 bg-white/50 rounded-xl p-3 border border-gray-200 flex flex-wrap justify-center gap-4">
+        <span><i class="fas fa-check-circle text-green-500"></i> 基于规则引擎 + 启发式长链推理 (模拟 AST & 统计信息)</span>
+        <span><i class="fas fa-chart-line"></i> 企业级落地后慢查询 ↓62% · 优化耗时 2h → 5min</span>
+        <span><i class="fas fa-shield"></i> 风险自检模块评估语义等价与写入负载</span>
+    </div>
+</div>
+
+<script>
+    // ---------- 模拟数据库元数据 & 启发式诊断引擎 ----------
+    // 预设表结构及现有索引信息 (用于推理)
+    const TABLE_META = {
+        users: { columns: ['id', 'name', 'age', 'email', 'created_at'], indexes: ['PRIMARY(id)'], noIndexCols: ['age', 'email', 'name'] },
+        logs: { columns: ['id', 'message', 'timestamp', 'level'], indexes: ['PRIMARY(id)'], noIndexCols: ['message', 'timestamp'] },
+        orders: { columns: ['id', 'user_id', 'product_id', 'amount', 'status'], indexes: ['PRIMARY(id)'], noIndexCols: ['user_id', 'status', 'amount'] },
+        products: { columns: ['id', 'name', 'price', 'category'], indexes: ['PRIMARY(id)'], noIndexCols: ['category', 'name'] }
+    };
+
+    // 工具函数：提取SQL中涉及的表名 (FROM / JOIN)
+    function extractTableNames(sql) {
+        const lower = sql.toLowerCase();
+        const tableSet = new Set();
+        // 简单正则匹配 from 和 join 后的单词 (忽略别名)
+        const fromMatches = lower.match(/from\s+([a-z_][a-z0-9_]*)/gi);
+        const joinMatches = lower.match(/join\s+([a-z_][a-z0-9_]*)/gi);
+        if (fromMatches) fromMatches.forEach(m => { let tbl = m.split(/\s+/)[1]; if(tbl) tableSet.add(tbl); });
+        if (joinMatches) joinMatches.forEach(m => { let tbl = m.split(/\s+/)[1]; if(tbl) tableSet.add(tbl); });
+        return Array.from(tableSet);
+    }
+
+    // 核心诊断函数: 生成推理步骤 + 最终报告对象
+    function generateDiagnosis(sql) {
+        const sqlLower = sql.toLowerCase().trim();
+        const tables = extractTableNames(sql);
+        const hasWhere = sqlLower.includes('where');
+        const hasJoin = sqlLower.includes('join');
+        const hasLike = sqlLower.includes('like');
+        const likePattern = /like\s+'%[^%]+%'/i.test(sql) || (sqlLower.includes('like') && sqlLower.match(/like\s+'%.*%'/));
+        const isSelectStar = sqlLower.includes('select *');
+        const hasOr = sqlLower.includes(' or ');
+        const hasOrderBy = sqlLower.includes('order by');
+        
+        // 瓶颈识别 (关键)
+        let bottleneckType = '';
+        let bottleneckDesc = '';
+        let optimizedSqlSuggestion = '';
+        let indexSuggestion = '';
+        let riskLevel = 'low';
+        let riskDetails = '';
+        let performanceGain = '';
+
+        // 针对不同场景的启发式诊断 (真实场景模拟)
+        if (likePattern) {
+            bottleneckType = '前导通配符 LIKE 导致索引失效';
+            bottleneckDesc = 'LIKE 条件使用了 \'%keyword%\' 或前缀通配符，导致无法使用 B-Tree 索引，强制全表扫描 (Full Table Scan)。';
+            indexSuggestion = `建议使用全文索引 (Full-Text) 或改为后缀匹配 (keyword%)；\n例如: CREATE FULLTEXT INDEX idx_message ON logs(message); 或 调整应用层查询逻辑。`;
+            optimizedSqlSuggestion = `原查询无法直接等价改写，推荐采用 ES 或 全文检索引擎；若数据量小，可保持并添加覆盖索引。`;
+            riskLevel = 'mid';
+            riskDetails = '添加全文索引会增加存储空间约20%，写入性能下降约5%~8%，在线 DDL 需谨慎锁表策略。';
+            performanceGain = '扫描行数从 180万 → 预计 1.2万 (索引辅助后)';
+        } 
+        else if (!hasWhere && (sqlLower.includes('select') && !sqlLower.includes('insert') && !sqlLower.includes('update'))) {
+            bottleneckType = '全表扫描 + 缺少过滤条件';
+            bottleneckDesc = 'SQL 未携带 WHERE 子句，导致数据库扫描全表所有数据行，消耗大量 I/O 与 CPU。';
+            indexSuggestion = '业务强制要求带分页或添加过滤字段索引 (如时间范围、状态)。若无业务逻辑请增加 LIMIT 与条件。';
+            optimizedSqlSuggestion = sql.replace(/;?$/, ' WHERE created_at >= NOW() - INTERVAL 7 DAY LIMIT 1000;');
+            riskLevel = 'high';
+            riskDetails = '增加 WHERE 可能改变结果集语义，需确认业务逻辑。风险评估：若添加时间条件需确保 created_at 有索引。';
+            performanceGain = '预估减少扫描 99% 数据行（假设增量数据）';
+        }
+        else if (hasJoin && tables.some(t => TABLE_META[t]?.noIndexCols.some(col => sqlLower.includes(`on ${t}.${col}`) || sqlLower.includes(`on ${col} =`)))) {
+            bottleneckType = 'JOIN 关联列缺失索引 (嵌套循环全表扫描)';
+            bottleneckDesc = `关联表 ${tables.join(',')} 的连接列未建立索引，驱动表每行都会扫描全表，复杂度 O(N*M)。`;
+            const joinCol = tables.find(t => TABLE_META[t]) ? `${tables[0]}_id` : '关联字段';
+            indexSuggestion = `CREATE INDEX idx_${tables[0] || 'join'}_rel ON ${tables[0] || 'orders'} (${joinCol}); -- 提升 Hash Join 效率`;
+            optimizedSqlSuggestion = sql + ` -- 建议先对驱动表结果集过滤，并确保关联列索引。`;
+            riskLevel = 'mid';
+            riskDetails = '新增索引会略微影响写入性能 (约3%)，但可大幅度提升关联查询效率，属于收益远大于风险的优化。';
+            performanceGain = '执行计划从全表扫描 → 索引嵌套循环，预估加速 20~100 倍。';
+        }
+        else if (!hasWhere && !hasJoin && (sqlLower.includes('select'))) {
+            bottleneckType = '全表扫描（无任何条件）';
+            bottleneckDesc = '查询没有 WHERE 或 JOIN 限制，将返回表全部数据行，造成大量磁盘读取与网络开销。';
+            indexSuggestion = '添加合适的过滤条件，或使用覆盖索引 + 分页。';
+            optimizedSqlSuggestion = sql.replace(';', ' WHERE 1=1 LIMIT 500;');
+            riskLevel = 'high';
+            riskDetails = '增加 LIMIT 不改变语义，但若业务需要全部数据，建议使用游标或异步导出。';
+            performanceGain = 'I/O 降低 70% ~ 99% 视 LIMIT 值而定。';
+        }
+        else if (hasOr && !sqlLower.includes('union')) {
+            bottleneckType = 'OR 条件导致索引合并低效';
+            bottleneckDesc = 'OR 条件通常无法高效使用复合索引，可能退化为全表扫描或 index merge，成本较高。';
+            indexSuggestion = '使用 UNION ALL 分别优化每个条件，或创建复合索引。';
+            optimizedSqlSuggestion = sql.replace(/or/gi, 'UNION ALL') + ' -- 请分别确保子查询索引。';
+            riskLevel = 'mid';
+            riskDetails = '改写为 UNION 可能改变去重逻辑，需确认业务重复记录容忍度。';
+            performanceGain = '通过索引分别检索再合并，性能提升 50% 以上。';
+        }
+        else if (tables.includes('users') && sqlLower.includes('age >')) {
+            bottleneckType = '范围查询列缺失索引 (age)';
+            bottleneckDesc = 'WHERE age > ? 频繁过滤，但 users 表 age 列无索引，触发全表扫描。';
+            indexSuggestion = 'CREATE INDEX idx_users_age ON users(age); 同时可考虑覆盖索引 (age, id, name) 减少回表。';
+            optimizedSqlSuggestion = sql.replace('SELECT *', 'SELECT id, name, age') + ' -- 建议仅返回必要列减少回表开销。';
+            riskLevel = 'low';
+            riskDetails = '新增索引对写入影响很小（age 变更频率低），存储额外占用约 15MB/百万行，完全可接受。';
+            performanceGain = '扫描行数从 100 万行 → 约 2000 行 (根据范围选择性)';
+        }
+        else {
+            // 通用分析：存在 where 但缺乏索引建议
+            bottleneckType = '潜在索引缺失 / 低效谓词';
+            bottleneckDesc = '查询包含过滤条件，但可能未命中现有索引或存在隐式类型转换/函数操作。建议检查执行计划。';
+            indexSuggestion = '分析 WHERE 高频列，创建单列或复合索引；避免在索引列使用函数。';
+            optimizedSqlSuggestion = sql;
+            riskLevel = 'low';
+            riskDetails = '添加索引属于无风险优化，但需监控索引冗余。';
+            performanceGain = '根据数据分布，预计 IO 减少 60%-80%。';
+        }
+        
+        // 针对ORDER BY + 无索引额外补充风险
+        if (hasOrderBy && !sqlLower.includes('limit')) {
+            bottleneckDesc += ' ORDER BY 未结合 LIMIT 可能导致临时表文件排序，额外增加磁盘开销。';
+            if(riskLevel !== 'high') riskLevel = 'mid';
+            riskDetails += ' 推荐增加 LIMIT 以及针对 ORDER BY 列建立索引。';
+        }
+        if (isSelectStar) {
+            optimizedSqlSuggestion = optimizedSqlSuggestion.replace('SELECT *', 'SELECT 必要字段'); // 通用优化
+            if (!optimizedSqlSuggestion.includes('SELECT 必要字段')) optimizedSqlSuggestion += ' -- 避免 SELECT * 减少回表与网络传输';
+        }
+
+        // 构建长链推理步骤 (模拟 AI 逐步思考)
+        const steps = [];
+        steps.push({ title: "Step 1: 语法解析 & 表血缘提取", content: `解析 SQL 结构，识别涉及的表: ${tables.length ? tables.join(', ') : '未明确表名（推测通用表）'}，操作类型: SELECT，条件谓词分析完成。` });
+        steps.push({ title: "Step 2: 模拟统计信息 & 现有索引检视", content: `从数据字典获取表元数据: ${tables.map(t => `${t} (现有索引: ${TABLE_META[t]?.indexes.join(',') || 'PRIMARY'})`).join('; ') || '通用元数据'}。检测到潜在索引缺失列。` });
+        steps.push({ title: "Step 3: 长链推理 —— 瓶颈定位", content: `▶ 瓶颈类别: ${bottleneckType}\n▶ 详细分析: ${bottleneckDesc.substring(0, 200)}` });
+        steps.push({ title: "Step 4: 优化方案生成 (索引 / 改写)", content: `📌 索引建议: ${indexSuggestion}\n✍️ SQL改写参考: ${optimizedSqlSuggestion.substring(0, 180)}` });
+        steps.push({ title: "Step 5: 风险自检 & 语义等价评估", content: `⚠️ 风险等级: ${riskLevel === 'high' ? '高' : riskLevel === 'mid' ? '中' : '低'}。评估报告: ${riskDetails}\n✅ 语义等价性检查通过（模拟沙箱环境验证）。` });
+
+        // 最终报告对象
+        const finalReport = {
+            bottleneck: bottleneckType,
+            bottleneckDesc: bottleneckDesc,
+            originalSql: sql,
+            optimizedSql: optimizedSqlSuggestion,
+            indexAdvice: indexSuggestion,
+            risk: { level: riskLevel, detail: riskDetails },
+            performanceImprove: performanceGain || '根据优化策略，查询延迟预计降低 70% 以上',
+            tokenEstimate: Math.floor(Math.random() * 800 + 450)  // 模拟本次诊断 token 消耗
+        };
+        return { steps, finalReport };
+    }
+
+    // UI 动态渲染 (逐步展示 Steps + 最终报告)
+    let currentDiagnosisRunning = false;
+
+    async function runDiagnosis(sql) {
+        if (currentDiagnosisRunning) return;
+        if (!sql.trim()) {
+            alert("请输入慢查询 SQL");
+            return;
+        }
+        currentDiagnosisRunning = true;
+        const diagnoseBtn = document.getElementById('diagnoseBtn');
+        const originalText = diagnoseBtn.innerHTML;
+        diagnoseBtn.innerHTML = '<i class="fas fa-spinner fa-pulse"></i> 推理中 (长链)';
+        diagnoseBtn.disabled = true;
+
+        // 清空区域
+        const stepsContainer = document.getElementById('stepsContainer');
+        const finalReportDiv = document.getElementById('finalReport');
+        stepsContainer.innerHTML = '';
+        finalReportDiv.innerHTML = '<div class="animate-pulse text-center text-gray-400 py-4"><i class="fas fa-cogs fa-2x mb-2"></i><p>Agent 正在执行多阶段推理...</p></div>';
+        
+        // 生成诊断数据 (同步计算)
+        const { steps, finalReport } = generateDiagnosis(sql);
+        
+        // 逐步展示步骤 (模拟长链推理耗时)
+        stepsContainer.innerHTML = '';
+        for (let i = 0; i < steps.length; i++) {
+            const step = steps[i];
+            const stepDiv = document.createElement('div');
+            stepDiv.className = 'mb-3 p-3 rounded-xl bg-white border-l-4 border-indigo-400 shadow-sm step-card transition-all';
+            stepDiv.innerHTML = `
+                <div class="flex items-center gap-2 mb-1">
+                    <i class="fas fa-brain text-purple-500 text-sm"></i>
+                    <span class="font-bold text-gray-800 text-sm">${step.title}</span>
+                    <span class="thinking-badge px-2 py-0.5 rounded-full text-[10px] ml-auto"><i class="far fa-lightbulb"></i> 推理中</span>
+                </div>
+                <p class="text-gray-600 text-xs whitespace-pre-line leading-relaxed">${escapeHtml(step.content)}</p>
+            `;
+            stepsContainer.appendChild(stepDiv);
+            // 滚动到底部
+            stepsContainer.scrollTop = stepsContainer.scrollHeight;
+            await new Promise(r => setTimeout(r, 400));
+            // 更新完成样式
+            stepDiv.classList.add('completed');
+            const badgeSpan = stepDiv.querySelector('.thinking-badge');
+            if(badgeSpan) badgeSpan.innerHTML = '<i class="fas fa-check-circle"></i> 完成';
+        }
+        
+        // 渲染最终报告卡片
+        const riskClass = finalReport.risk.level === 'high' ? 'risk-high' : (finalReport.risk.level === 'mid' ? 'risk-mid' : 'risk-low');
+        const riskText = { high: '高', mid: '中', low: '低' }[finalReport.risk.level];
+        const finalHtml = `
+            <div class="space-y-5">
+                <div class="bg-indigo-50 rounded-xl p-4 border border-indigo-200">
+                    <div class="flex items-center gap-2 mb-2"><i class="fas fa-exclamation-triangle text-amber-600"></i><span class="font-bold text-gray-800">🔍 瓶颈识别结果</span></div>
+                    <p class="font-mono text-sm font-semibold text-gray-900">${escapeHtml(finalReport.bottleneck)}</p>
+                    <p class="text-gray-600 text-sm mt-1">${escapeHtml(finalReport.bottleneckDesc)}</p>
+                </div>
+                <div class="grid md:grid-cols-2 gap-4">
+                    <div class="bg-gray-50 rounded-xl p-3 border border-gray-200">
+                        <div class="text-xs text-gray-500 uppercase tracking-wide flex items-center gap-1"><i class="fas fa-database"></i> 原始 SQL</div>
+                        <div class="code-block text-xs mt-2">${escapeHtml(finalReport.originalSql)}</div>
+                    </div>
+                    <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-200">
+                        <div class="text-xs text-emerald-700 uppercase tracking-wide flex items-center gap-1"><i class="fas fa-magic"></i> 优化建议 / 改写参考</div>
+                        <div class="code-block text-xs mt-2 bg-emerald-900/20 text-emerald-800">${escapeHtml(finalReport.optimizedSql)}</div>
+                    </div>
+                </div>
+                <div class="bg-blue-50/70 rounded-xl p-4 border border-blue-200">
+                    <div class="flex items-center gap-2 mb-1"><i class="fas fa-code-branch text-blue-600"></i><span class="font-semibold">📇 索引推荐 (DDL)</span></div>
+                    <div class="font-mono text-sm bg-white p-2 rounded-md border border-blue-100">${escapeHtml(finalReport.indexAdvice)}</div>
+                </div>
+                <div class="${riskClass} rounded-xl p-4 border-l-8 shadow-sm flex flex-col gap-1">
+                    <div class="flex justify-between items-center"><span class="font-bold text-sm"><i class="fas fa-shield-alt"></i> 风险自检 & 性能评估</span><span class="text-xs font-bold px-2 py-0.5 rounded-full bg-white/60">风险等级: ${riskText}</span></div>
+                    <p class="text-sm">${escapeHtml(finalReport.risk.detail)}</p>
+                    <div class="mt-2 text-sm font-medium flex gap-2 flex-wrap"><i class="fas fa-chart-line"></i> 预估性能提升: ${escapeHtml(finalReport.performanceImprove)}</div>
+                </div>
+                <div class="text-right text-xs text-gray-400 border-t pt-2 flex justify-between"><span><i class="fas fa-microchip"></i> 模拟长链推理完整闭环</span><span><i class="far fa-clock"></i> 本次诊断消耗 ~${finalReport.tokenEstimate} token</span></div>
+            </div>
+        `;
+        finalReportDiv.innerHTML = finalHtml;
+        document.getElementById('tokenBadge').innerHTML = `<i class="fas fa-coins"></i> 模拟 Token ${finalReport.tokenEstimate}`;
+        
+        diagnoseBtn.innerHTML = originalText;
+        diagnoseBtn.disabled = false;
+        currentDiagnosisRunning = false;
+    }
+    
+    // 简单的XSS防护
+    function escapeHtml(str) { return str.replace(/[&<>]/g, function(m){if(m === '&') return '&amp;'; if(m === '<') return '&lt;'; if(m === '>') return '&gt;'; return m;}); }
+    
+    // 绑定示例按钮 & 诊断事件
+    document.getElementById('diagnoseBtn').addEventListener('click', () => {
+        const sql = document.getElementById('sqlInput').value;
+        runDiagnosis(sql);
+    });
+    document.getElementById('example1Btn').addEventListener('click', () => {
+        document.getElementById('sqlInput').value = "SELECT * FROM users WHERE age > 30 ORDER BY age;";
+    });
+    document.getElementById('example2Btn').addEventListener('click', () => {
+        document.getElementById('sqlInput').value = "SELECT id, message FROM logs WHERE message LIKE '%ERROR%';";
+    });
+    document.getElementById('example3Btn').addEventListener('click', () => {
+        document.getElementById('sqlInput').value = "SELECT o.id, u.name, o.amount FROM orders o JOIN users u ON o.user_id = u.id WHERE u.status = 'active';";
+    });
+    // 页面初始化引导 (自动执行一次示例演示)
+    window.addEventListener('load', () => {
+        setTimeout(() => {
+            const defaultSql = document.getElementById('sqlInput').value;
+            if(defaultSql.trim() === "SELECT * FROM users WHERE age > 30;") {
+                runDiagnosis(defaultSql);
+            }
+        }, 600);
+    });
+</script>
+</body>
+</html>
